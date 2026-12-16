@@ -11,6 +11,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Icons are inlined as data URIs: GitHub blocks external images inside SVGs.
+      - name: Fetch technology icons
+        id: icons
+        run: |
+          json="{"
+          for i in ts js swift rust cs html css nextjs react tailwind mysql mongodb firebase supabase vscode visualstudio idea ps git; do
+            json+="\"$i\":\"data:image/svg+xml;base64,$(curl -sfL "https://skillicons.dev/icons?i=$i" | base64 -w0)\","
+          done
+          for i in shadcnui/white xcode; do
+            json+="\"${i%%/*}\":\"data:image/svg+xml;base64,$(curl -sfL "https://cdn.simpleicons.org/$i" | base64 -w0)\","
+          done
+          echo "json=${json%,}}" >> "$GITHUB_OUTPUT"
+
       # The action commits metrics.svg itself; no extra commit step (that caused the push failures).
       - uses: lowlighter/metrics@latest
         with:
@@ -25,17 +38,17 @@ jobs:
           # Section shell for "About me"; its text and the Technologies section come from extras_js below.
           plugin_introduction: yes
 
-          plugin_achievements: yes
-          plugin_achievements_display: compact
-          plugin_achievements_threshold: B
+          plugin_people: yes
+          plugin_people_types: followers, following
+          plugin_people_size: 32
 
           plugin_languages: yes
           plugin_languages_details: bytes-size, percentage
           plugin_languages_limit: 8
-          plugin_languages_sections: most-used
+          plugin_languages_sections: most-used, recently-used
 
           plugin_lines: yes
-          plugin_lines_sections: base
+          plugin_lines_sections: base, history
 
           plugin_notable: yes
           plugin_notable_from: all
@@ -48,11 +61,15 @@ jobs:
 
           extras_css: |
             .about p { margin: 0 0 8px; white-space: normal; }
-            .tech { display: flex; align-items: flex-start; margin: 2px 0 6px 13px; }
-            .tech .cat { width: 100px; flex-shrink: 0; font-size: 12px; font-weight: 600; color: #777777; line-height: 22px; margin-top: 2px; }
-            .tech .topics .label { background-color: #000000; color: #FFFFFF; border-radius: 4px; letter-spacing: .5px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+            .tech { margin: 0 0 10px 13px; }
+            .tech .cat { font-size: 12px; color: #777777; margin-bottom: 4px; }
+            .tech .icons { display: flex; flex-wrap: wrap; gap: 6px; }
+            .tech .icons img { width: 38px; height: 38px; }
+            .tech .icons .tile { width: 38px; height: 38px; border-radius: 9px; background: #242938; display: flex; align-items: center; justify-content: center; }
+            .tech .icons .tile img { width: 22px; height: 22px; }
 
           extras_js: |
+            const icons = ${{ steps.icons.outputs.json }};
             const intro = document.querySelector(".introduction");
             if (!intro) return;
             intro.classList.add("about");
@@ -61,15 +78,20 @@ jobs:
               "My passion for technology has led me to specialize in full-stack development. I love working with modern web technologies and building innovative solutions. I'm always open to learning new things and continuously improving my skills through various projects.",
             ].map(t => `<p>${t}</p>`).join("");
             const tech = {
-              "Languages": ["TypeScript", "JavaScript", "Swift", "Rust", "C#", "HTML", "CSS"],
-              "Frameworks & Libraries": ["Next.js", "React", "Tailwind", "shadcn/ui", "MagicUI", "Aceternity UI"],
-              "Databases & Backend": ["MySQL", "MongoDB", "Firebase", "Supabase"],
-              "Editors & IDEs": ["VS Code", "Visual Studio 2022", "IntelliJ IDEA", "Xcode"],
-              "Design & Other": ["Photoshop", "Git"],
+              "Languages": {ts: "TypeScript", js: "JavaScript", swift: "Swift", rust: "Rust", cs: "C#", html: "HTML", css: "CSS"},
+              "Frameworks & Libraries": {nextjs: "Next.js", react: "React", tailwind: "Tailwind CSS", shadcnui: "shadcn/ui"},
+              "Databases & Backend": {mysql: "MySQL", mongodb: "MongoDB", firebase: "Firebase", supabase: "Supabase"},
+              "Editors & IDEs": {vscode: "VS Code", visualstudio: "Visual Studio 2022", idea: "IntelliJ IDEA", xcode: "Xcode"},
+              "Design & Other": {ps: "Photoshop", git: "Git"},
+            };
+            const tiled = new Set(["shadcnui", "xcode"]); // plain glyphs: put them on a skillicons-style tile
+            const img = (k, name) => {
+              const tag = `<img src="${icons[k]}" alt="${name}" title="${name}"/>`;
+              return tiled.has(k) ? `<div class="tile">${tag}</div>` : tag;
             };
             const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path fill-rule="evenodd" d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L13.94 8l-3.72-3.72a.75.75 0 0 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 0 1.06L2.06 8l3.72 3.72a.75.75 0 0 1-1.06 1.06L.47 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z"/></svg>';
             const section = document.createElement("section");
             section.innerHTML = `<h2 class="field">${icon} Technologies</h2>` + Object.entries(tech).map(([cat, items]) =>
-              `<div class="tech"><div class="cat">${cat.replace("&", "&amp;")}</div><div class="topics">${items.map(i => `<div class="label">${i}</div>`).join("")}</div></div>`).join("");
+              `<div class="tech"><div class="cat">${cat.replace("&", "&amp;")}</div><div class="icons">${Object.entries(items).filter(([k]) => icons[k]).map(([k, n]) => img(k, n)).join("")}</div></div>`).join("");
             const about = intro.closest("section").parentElement.closest("section");
             about.after(section);
